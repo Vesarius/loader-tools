@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OWASP Risk Rating Calculator</title>
+<meta name="description" content="OWASP Risk Rating Methodology calculator with 5-level severity rating (Note, Low, Medium, High, Critical) and shareable vector strings.">
+<style>
+  :root {
+    --surface-1: #fcfcfb;
+    --page: #f9f9f7;
+    --text-primary: #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted: #898781;
+    --grid: #e1e0d9;
+    --baseline: #c3c2b7;
+    --border: rgba(11,11,11,0.10);
+    --note: #2a78d6;
+    --good: #0ca30c;
+    --warning: #fab219;
+    --serious: #ec835a;
+    --critical: #d03b3b;
+    --note-tint: rgba(42,120,214,0.10);
+    --good-tint: rgba(12,163,12,0.10);
+    --warning-tint: rgba(250,178,25,0.14);
+    --serious-tint: rgba(236,131,90,0.14);
+    --critical-tint: rgba(208,59,59,0.10);
+    --focus: #2a78d6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface-1: #1a1a19;
+      --page: #0d0d0d;
+      --text-primary: #ffffff;
+      --text-secondary: #c3c2b7;
+      --text-muted: #898781;
+      --grid: #2c2c2a;
+      --baseline: #383835;
+      --border: rgba(255,255,255,0.10);
+      --note: #3987e5;
+      --note-tint: rgba(57,135,229,0.16);
+      --good-tint: rgba(12,163,12,0.16);
+      --warning-tint: rgba(250,178,25,0.14);
+      --serious-tint: rgba(236,131,90,0.14);
+      --critical-tint: rgba(208,59,59,0.18);
+      --focus: #3987e5;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { color-scheme: light dark; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--text-primary);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  a { color: var(--note); }
+
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 64px; }
+
+  header.site { padding: 28px 0 8px; }
+  header.site h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -0.01em; }
+  header.site p { margin: 0; color: var(--text-secondary); max-width: 70ch; }
+
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 380px;
+    gap: 20px;
+    align-items: start;
+    margin-top: 20px;
+  }
+  @media (max-width: 940px) {
+    .layout { grid-template-columns: 1fr; }
+    .results { position: static; }
+  }
+
+  .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+
+  .card {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px;
+  }
+  .card h2 {
+    margin: 0 0 2px;
+    font-size: 15px;
+    font-weight: 650;
+  }
+  .card .sub { margin: 0 0 14px; font-size: 12.5px; color: var(--text-muted); }
+
+  .factor { margin-bottom: 14px; }
+  .factor:last-child { margin-bottom: 2px; }
+  .factor label {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 550;
+    margin-bottom: 5px;
+  }
+  .factor label .code { color: var(--text-muted); font-weight: 450; font-size: 12px; }
+  .factor select {
+    width: 100%;
+    padding: 8px 10px;
+    font: inherit;
+    font-size: 13.5px;
+    color: var(--text-primary);
+    background: var(--surface-1);
+    border: 1px solid var(--baseline);
+    border-radius: 8px;
+  }
+  .factor select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+  /* ---- results panel ---- */
+  .results {
+    position: sticky;
+    top: 16px;
+    display: grid;
+    gap: 16px;
+  }
+
+  .severity-card { text-align: center; padding: 22px 18px; }
+  .severity-card .eyebrow {
+    font-size: 11.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin: 0 0 10px;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 22px;
+    border-radius: 999px;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    border: 1.5px solid;
+  }
+  .badge .icon { font-size: 18px; line-height: 1; }
+  .badge.note     { color: var(--note);     border-color: var(--note);     background: var(--note-tint); }
+  .badge.low      { color: var(--good);     border-color: var(--good);     background: var(--good-tint); }
+  .badge.medium   { color: var(--warning);  border-color: var(--warning);  background: var(--warning-tint); }
+  .badge.high     { color: var(--serious);  border-color: var(--serious);  background: var(--serious-tint); }
+  .badge.critical { color: var(--critical); border-color: var(--critical); background: var(--critical-tint); }
+  .severity-card .formula { margin: 12px 0 0; font-size: 12.5px; color: var(--text-secondary); }
+
+  /* meters */
+  .meter { margin-bottom: 16px; }
+  .meter:last-child { margin-bottom: 0; }
+  .meter .row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .meter .name { font-size: 13px; font-weight: 550; }
+  .meter .val {
+    font-size: 13px;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+  .meter .val strong { color: var(--text-primary); font-weight: 650; }
+  .track {
+    position: relative;
+    height: 8px;
+    background: var(--grid);
+    border-radius: 4px;
+  }
+  .track .tick {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    width: 2px;
+    background: var(--surface-1);
+    border-left: 1px solid var(--baseline);
+  }
+  .fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 0%;
+    border-radius: 4px;
+    transition: width 200ms ease, background-color 200ms ease;
+  }
+  .scale {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 3px;
+    font-size: 10.5px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .lvl-note     { background: var(--note); }
+  .lvl-low      { background: var(--good); }
+  .lvl-medium   { background: var(--warning); }
+  .lvl-high     { background: var(--critical); }
+  .impact-hint { margin: 10px 0 0; font-size: 12px; color: var(--text-muted); }
+
+  /* matrix */
+  .matrix-card h2 { margin-bottom: 10px; }
+  table.matrix {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 2px;
+    font-size: 12px;
+  }
+  table.matrix caption { display: none; }
+  table.matrix th {
+    font-weight: 550;
+    color: var(--text-muted);
+    font-size: 11px;
+    padding: 3px;
+  }
+  table.matrix th[scope="row"] { text-align: right; padding-right: 7px; white-space: nowrap; }
+  table.matrix td {
+    text-align: center;
+    padding: 9px 4px;
+    border-radius: 6px;
+    font-weight: 600;
+    border: 1.5px solid transparent;
+    color: var(--text-secondary);
+  }
+  td.c-note     { background: var(--note-tint); }
+  td.c-low      { background: var(--good-tint); }
+  td.c-medium   { background: var(--warning-tint); }
+  td.c-high     { background: var(--serious-tint); }
+  td.c-critical { background: var(--critical-tint); }
+  td.active { color: var(--text-primary); }
+  td.active.c-note     { border-color: var(--note); }
+  td.active.c-low      { border-color: var(--good); }
+  td.active.c-medium   { border-color: var(--warning); }
+  td.active.c-high     { border-color: var(--serious); }
+  td.active.c-critical { border-color: var(--critical); }
+  .axis-note { margin: 8px 0 0; font-size: 11.5px; color: var(--text-muted); }
+
+  /* vector */
+  .vector-card h2 { margin-bottom: 8px; }
+  .vector {
+    display: block;
+    width: 100%;
+    padding: 10px 12px;
+    background: var(--page);
+    border: 1px solid var(--grid);
+    border-radius: 8px;
+    font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--text-secondary);
+    word-break: break-all;
+    overflow-x: auto;
+  }
+  .btns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  button {
+    font: inherit;
+    font-size: 13px;
+    font-weight: 550;
+    padding: 7px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--baseline);
+    background: var(--surface-1);
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--text-muted); }
+  button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  button.primary { background: var(--note); border-color: var(--note); color: #fff; }
+  button.primary:hover { filter: brightness(1.07); }
+
+  footer.site {
+    margin-top: 36px;
+    padding-top: 16px;
+    border-top: 1px solid var(--grid);
+    font-size: 12.5px;
+    color: var(--text-muted);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="site">
+    <h1>OWASP Risk Rating Calculator</h1>
+    <p>Estimate the severity of a security finding with the
+      <a href="https://owasp.org/www-community/OWASP_Risk_Rating_Methodology" target="_blank" rel="noopener">OWASP Risk Rating Methodology</a>.
+      Score the 16 likelihood and impact factors below — the overall risk is rated on a
+      5-level scale: <strong>Note, Low, Medium, High, Critical</strong>.</p>
+  </header>
+
+  <div class="layout">
+    <section class="groups" id="groups" aria-label="Risk factors"></section>
+
+    <aside class="results" aria-label="Results">
+      <div class="card severity-card">
+        <p class="eyebrow">Overall risk severity</p>
+        <span class="badge note" id="badge" role="status">
+          <span class="icon" id="badge-icon" aria-hidden="true">ℹ</span>
+          <span id="badge-text">NOTE</span>
+        </span>
+        <p class="formula" id="formula">Likelihood LOW × Impact LOW</p>
+      </div>
+
+      <div class="card">
+        <h2 style="margin-bottom:14px">Scores</h2>
+        <div class="meter">
+          <div class="row">
+            <span class="name">Likelihood</span>
+            <span class="val"><strong id="ls-val">0.000</strong> / 9 · <span id="ls-lvl">LOW</span></span>
+          </div>
+          <div class="track" role="img" id="ls-track" aria-label="Likelihood score 0 of 9, LOW">
+            <div class="fill lvl-low" id="ls-fill"></div>
+            <div class="tick" style="left:33.333%"></div>
+            <div class="tick" style="left:66.667%"></div>
+          </div>
+          <div class="scale"><span>0</span><span>3</span><span>6</span><span>9</span></div>
+        </div>
+        <div class="meter">
+          <div class="row">
+            <span class="name">Technical impact</span>
+            <span class="val"><strong id="ti-val">0.000</strong> / 9 · <span id="ti-lvl">LOW</span></span>
+          </div>
+          <div class="track" role="img" id="ti-track" aria-label="Technical impact score 0 of 9, LOW">
+            <div class="fill lvl-low" id="ti-fill"></div>
+            <div class="tick" style="left:33.333%"></div>
+            <div class="tick" style="left:66.667%"></div>
+          </div>
+          <div class="scale"><span>0</span><span>3</span><span>6</span><span>9</span></div>
+        </div>
+        <div class="meter">
+          <div class="row">
+            <span class="name">Business impact</span>
+            <span class="val"><strong id="bi-val">0.000</strong> / 9 · <span id="bi-lvl">LOW</span></span>
+          </div>
+          <div class="track" role="img" id="bi-track" aria-label="Business impact score 0 of 9, LOW">
+            <div class="fill lvl-low" id="bi-fill"></div>
+            <div class="tick" style="left:33.333%"></div>
+            <div class="tick" style="left:66.667%"></div>
+          </div>
+          <div class="scale"><span>0</span><span>3</span><span>6</span><span>9</span></div>
+        </div>
+        <p class="impact-hint" id="impact-hint">Overall impact uses the higher of technical and business impact.</p>
+      </div>
+
+      <div class="card matrix-card">
+        <h2>Severity matrix</h2>
+        <table class="matrix" id="matrix">
+          <caption>Overall risk severity by likelihood and impact</caption>
+          <thead>
+            <tr><th></th><th scope="col">Likelihood LOW</th><th scope="col">MEDIUM</th><th scope="col">HIGH</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Impact HIGH</th><td class="c-medium">Medium</td><td class="c-high">High</td><td class="c-critical">Critical</td></tr>
+            <tr><th scope="row">Impact MEDIUM</th><td class="c-low">Low</td><td class="c-medium">Medium</td><td class="c-high">High</td></tr>
+            <tr><th scope="row">Impact LOW</th><td class="c-note">Note</td><td class="c-low">Low</td><td class="c-medium">Medium</td></tr>
+          </tbody>
+        </table>
+        <p class="axis-note">Level thresholds: 0 ≤ LOW &lt; 3 ≤ MEDIUM &lt; 6 ≤ HIGH ≤ 9</p>
+      </div>
+
+      <div class="card vector-card">
+        <h2>Vector</h2>
+        <code class="vector" id="vector"></code>
+        <div class="btns">
+          <button class="primary" id="copy-link" type="button">Copy link</button>
+          <button id="copy-vector" type="button">Copy vector</button>
+          <button id="reset" type="button">Reset</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="site">
+    <p>Based on the <a href="https://owasp.org/www-community/OWASP_Risk_Rating_Methodology" target="_blank" rel="noopener">OWASP Risk Rating Methodology</a>.
+    Vector strings are compatible with common OWASP risk calculators
+    (e.g. <code>?vector=(SL:1/M:4/O:7/S:6/ED:3/EE:3/A:4/ID:2/LC:2/LI:1/LAV:1/LAC:1/FD:1/RD:1/NC:2/PV:3)</code>).</p>
+  </footer>
+</div>
+
+<script>
+"use strict";
+
+/* ---- OWASP Risk Rating Methodology factor definitions ---- */
+const GROUPS = [
+  {
+    title: "Threat agent factors",
+    sub: "How likely is an attack from this group of threat agents?",
+    factors: [
+      { code: "SL", name: "Skill level", options: [
+        [1, "No technical skills"], [3, "Some technical skills"], [5, "Advanced computer user"],
+        [6, "Network and programming skills"], [9, "Security penetration skills"]]},
+      { code: "M", name: "Motive", options: [
+        [1, "Low or no reward"], [4, "Possible reward"], [9, "High reward"]]},
+      { code: "O", name: "Opportunity", options: [
+        [0, "Full access or expensive resources required"], [4, "Special access or resources required"],
+        [7, "Some access or resources required"], [9, "No access or resources required"]]},
+      { code: "S", name: "Size", options: [
+        [2, "Developers / system administrators"], [4, "Intranet users"], [5, "Partners"],
+        [6, "Authenticated users"], [9, "Anonymous Internet users"]]},
+    ],
+  },
+  {
+    title: "Vulnerability factors",
+    sub: "How likely is the vulnerability to be discovered and exploited?",
+    factors: [
+      { code: "ED", name: "Ease of discovery", options: [
+        [1, "Practically impossible"], [3, "Difficult"], [7, "Easy"], [9, "Automated tools available"]]},
+      { code: "EE", name: "Ease of exploit", options: [
+        [1, "Theoretical"], [3, "Difficult"], [5, "Easy"], [9, "Automated tools available"]]},
+      { code: "A", name: "Awareness", options: [
+        [1, "Unknown"], [4, "Hidden"], [6, "Obvious"], [9, "Public knowledge"]]},
+      { code: "ID", name: "Intrusion detection", options: [
+        [1, "Active detection in application"], [3, "Logged and reviewed"],
+        [8, "Logged without review"], [9, "Not logged"]]},
+    ],
+  },
+  {
+    title: "Technical impact factors",
+    sub: "What is the impact on the system if the attack succeeds?",
+    factors: [
+      { code: "LC", name: "Loss of confidentiality", options: [
+        [2, "Minimal non-sensitive data disclosed"], [6, "Minimal critical or extensive non-sensitive data disclosed"],
+        [7, "Extensive critical data disclosed"], [9, "All data disclosed"]]},
+      { code: "LI", name: "Loss of integrity", options: [
+        [1, "Minimal slightly corrupt data"], [3, "Minimal seriously corrupt data"],
+        [5, "Extensive slightly corrupt data"], [7, "Extensive seriously corrupt data"],
+        [9, "All data totally corrupt"]]},
+      { code: "LAV", name: "Loss of availability", options: [
+        [1, "Minimal secondary services interrupted"], [5, "Minimal primary or extensive secondary services interrupted"],
+        [7, "Extensive primary services interrupted"], [9, "All services completely lost"]]},
+      { code: "LAC", name: "Loss of accountability", options: [
+        [1, "Fully traceable"], [7, "Possibly traceable"], [9, "Completely anonymous"]]},
+    ],
+  },
+  {
+    title: "Business impact factors",
+    sub: "What is the impact on the business if the attack succeeds?",
+    factors: [
+      { code: "FD", name: "Financial damage", options: [
+        [1, "Less than the cost to fix the vulnerability"], [3, "Minor effect on annual profit"],
+        [7, "Significant effect on annual profit"], [9, "Bankruptcy"]]},
+      { code: "RD", name: "Reputation damage", options: [
+        [1, "Minimal damage"], [4, "Loss of major accounts"], [5, "Loss of goodwill"], [9, "Brand damage"]]},
+      { code: "NC", name: "Non-compliance", options: [
+        [2, "Minor violation"], [5, "Clear violation"], [7, "High profile violation"]]},
+      { code: "PV", name: "Privacy violation", options: [
+        [3, "One individual"], [5, "Hundreds of people"], [7, "Thousands of people"], [9, "Millions of people"]]},
+    ],
+  },
+];
+
+const ORDER = ["SL","M","O","S","ED","EE","A","ID","LC","LI","LAV","LAC","FD","RD","NC","PV"];
+const LIKELIHOOD = ORDER.slice(0, 8);
+const TECHNICAL  = ["LC","LI","LAV","LAC"];
+const BUSINESS   = ["FD","RD","NC","PV"];
+
+const SEVERITY = {
+  NOTE:     { label: "NOTE",     cls: "note",     icon: "ℹ" },
+  LOW:      { label: "LOW",      cls: "low",      icon: "✓" },
+  MEDIUM:   { label: "MEDIUM",   cls: "medium",   icon: "▲" },
+  HIGH:     { label: "HIGH",     cls: "high",     icon: "◆" },
+  CRITICAL: { label: "CRITICAL", cls: "critical", icon: "✖" },
+};
+// rows: impact LOW/MEDIUM/HIGH; cols: likelihood LOW/MEDIUM/HIGH
+const MATRIX = {
+  LOW:    { LOW: "NOTE",   MEDIUM: "LOW",    HIGH: "MEDIUM" },
+  MEDIUM: { LOW: "LOW",    MEDIUM: "MEDIUM", HIGH: "HIGH" },
+  HIGH:   { LOW: "MEDIUM", MEDIUM: "HIGH",   HIGH: "CRITICAL" },
+};
+
+/* ---- build the form ---- */
+const selects = {};
+const groupsEl = document.getElementById("groups");
+for (const group of GROUPS) {
+  const card = document.createElement("div");
+  card.className = "card";
+  const h = document.createElement("h2");
+  h.textContent = group.title;
+  const sub = document.createElement("p");
+  sub.className = "sub";
+  sub.textContent = group.sub;
+  card.append(h, sub);
+  for (const f of group.factors) {
+    const wrap = document.createElement("div");
+    wrap.className = "factor";
+    const label = document.createElement("label");
+    label.htmlFor = "f-" + f.code;
+    label.innerHTML = `<span>${f.name}</span><span class="code">${f.code}</span>`;
+    const sel = document.createElement("select");
+    sel.id = "f-" + f.code;
+    const zero = new Option("0 — Not applicable / not selected", "0", true, true);
+    sel.add(zero);
+    for (const [v, text] of f.options) sel.add(new Option(`${v} — ${text}`, String(v)));
+    sel.addEventListener("change", () => update(true));
+    selects[f.code] = sel;
+    wrap.append(label, sel);
+    card.append(wrap);
+  }
+  groupsEl.append(card);
+}
+
+/* ---- scoring ---- */
+const avg = (codes) =>
+  codes.reduce((sum, c) => sum + Number(selects[c].value), 0) / codes.length;
+
+const level = (score) => (score < 3 ? "LOW" : score < 6 ? "MEDIUM" : "HIGH");
+
+const fmt = (n) => n.toFixed(3).replace(/\.?0+$/, "") || "0";
+
+function setMeter(prefix, label, score) {
+  const lvl = level(score);
+  document.getElementById(prefix + "-val").textContent = fmt(score);
+  document.getElementById(prefix + "-lvl").textContent = lvl;
+  const fill = document.getElementById(prefix + "-fill");
+  fill.style.width = (score / 9 * 100) + "%";
+  fill.className = "fill lvl-" + (score === 0 ? "note" : lvl.toLowerCase());
+  document.getElementById(prefix + "-track")
+    .setAttribute("aria-label", `${label} score ${fmt(score)} of 9, ${lvl}`);
+  return lvl;
+}
+
+function vectorString() {
+  return "(" + ORDER.map((c) => `${c}:${selects[c].value}`).join("/") + ")";
+}
+
+function update(pushUrl) {
+  const ls = avg(LIKELIHOOD);
+  const ti = avg(TECHNICAL);
+  const bi = avg(BUSINESS);
+  const impact = Math.max(ti, bi);
+
+  const lsLvl = setMeter("ls", "Likelihood", ls);
+  setMeter("ti", "Technical impact", ti);
+  setMeter("bi", "Business impact", bi);
+  const impLvl = level(impact);
+
+  const sev = SEVERITY[MATRIX[impLvl][lsLvl]];
+  const badge = document.getElementById("badge");
+  badge.className = "badge " + sev.cls;
+  document.getElementById("badge-icon").textContent = sev.icon;
+  document.getElementById("badge-text").textContent = sev.label;
+  document.getElementById("formula").textContent =
+    `Likelihood ${lsLvl} × Impact ${impLvl}`;
+
+  document.getElementById("impact-hint").textContent =
+    "Overall impact uses the higher of technical and business impact — currently " +
+    (bi >= ti ? "business" : "technical") + " impact (" + fmt(impact) + ").";
+
+  // highlight matrix cell (tbody rows are impact HIGH, MEDIUM, LOW top to bottom)
+  const rowIdx = { HIGH: 0, MEDIUM: 1, LOW: 2 }[impLvl];
+  const colIdx = { LOW: 0, MEDIUM: 1, HIGH: 2 }[lsLvl];
+  document.querySelectorAll("#matrix tbody tr").forEach((tr, r) => {
+    tr.querySelectorAll("td").forEach((td, c) => {
+      td.classList.toggle("active", r === rowIdx && c === colIdx);
+    });
+  });
+
+  const vec = vectorString();
+  document.getElementById("vector").textContent = vec;
+  if (pushUrl) {
+    const url = new URL(location.href);
+    url.searchParams.set("vector", vec);
+    history.replaceState(null, "", url);
+  }
+}
+
+/* ---- vector parsing (?vector=(SL:1/M:4/...) — parens optional) ---- */
+function applyVector(str) {
+  if (!str) return;
+  let applied = false;
+  for (const m of str.matchAll(/([A-Za-z]+):(\d+(?:\.\d+)?)/g)) {
+    const code = m[1].toUpperCase();
+    const sel = selects[code];
+    if (!sel) continue;
+    const val = String(Math.min(9, Math.max(0, Math.round(Number(m[2])))));
+    if ([...sel.options].some((o) => o.value === val)) sel.value = val;
+    else sel.add(new Option(`${val} — Custom value`, val, false, true));
+    applied = true;
+  }
+  return applied;
+}
+
+/* ---- buttons ---- */
+function flash(btn, text) {
+  const prev = btn.textContent;
+  btn.textContent = text;
+  setTimeout(() => { btn.textContent = prev; }, 1200);
+}
+document.getElementById("copy-link").addEventListener("click", async (e) => {
+  const url = new URL(location.href);
+  url.searchParams.set("vector", vectorString());
+  try {
+    await navigator.clipboard.writeText(url.toString());
+    flash(e.currentTarget, "Copied!");
+  } catch { prompt("Copy this link:", url.toString()); }
+});
+document.getElementById("copy-vector").addEventListener("click", async (e) => {
+  try {
+    await navigator.clipboard.writeText(vectorString());
+    flash(e.currentTarget, "Copied!");
+  } catch { prompt("Copy this vector:", vectorString()); }
+});
+document.getElementById("reset").addEventListener("click", () => {
+  for (const sel of Object.values(selects)) sel.value = "0";
+  const url = new URL(location.href);
+  url.searchParams.delete("vector");
+  history.replaceState(null, "", url);
+  update(false);
+});
+
+/* ---- init from URL ---- */
+applyVector(new URLSearchParams(location.search).get("vector"));
+update(false);
+</script>
+</body>
+</html>
